@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+*.db
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Environments
+.env
+.venv/
+venv/
+
+# Datasets & Checkpoints (large binary files)
+audio_dataset/
+video_dataset/
+dataset/
+checkpoints/*.pth
+
+# OS / Editor (local machine paths)
+.DS_Store
+Thumbs.db
+.vscode/
+pyrightconfig.json
