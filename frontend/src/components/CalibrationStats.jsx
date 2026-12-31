@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Activity, RefreshCw, Sliders, AlertTriangle, Target } from 'lucide-react';
+import { Activity, RefreshCw, AlertTriangle, Target, Loader2 } from 'lucide-react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -68,29 +68,28 @@ export default function CalibrationStats() {
   };
 
   const rocPoints = metrics?.roc_curve || [];
-
-  // 1. Classic ROC Curve (TPR vs FPR)
   const sortedByFpr = [...rocPoints].sort((a, b) => a.fpr - b.fpr || a.tpr - b.tpr);
+
   const rocCurveData = {
     datasets: [
       {
-        label: `ROC Curve (AUC = ${metrics ? metrics.auc_score.toFixed(4) : '—'})`,
+        label: `ROC Curve (AUC ${metrics ? metrics.auc_score.toFixed(4) : '—'})`,
         data: sortedByFpr.map((p) => ({ x: p.fpr, y: p.tpr })),
-        borderColor: '#22d3ee',
-        backgroundColor: 'rgba(34, 211, 238, 0.16)',
+        borderColor: '#a78bfa',
+        backgroundColor: 'rgba(124, 58, 237, 0.16)',
         borderWidth: 2.5,
         pointRadius: 0,
         fill: true,
-        tension: 0.15,
+        tension: 0.12,
       },
       {
-        label: 'Random Chance',
+        label: 'Random Baseline',
         data: [
           { x: 0, y: 0 },
           { x: 1, y: 1 },
         ],
-        borderColor: 'rgba(148, 163, 184, 0.5)',
-        borderDash: [6, 6],
+        borderColor: 'rgba(255, 255, 255, 0.22)',
+        borderDash: [5, 5],
         borderWidth: 1.5,
         pointRadius: 0,
         fill: false,
@@ -105,36 +104,40 @@ export default function CalibrationStats() {
         type: 'linear',
         min: 0,
         max: 1,
-        ticks: { color: '#94a3b8' },
-        grid: { color: 'rgba(148, 163, 184, 0.12)' },
-        title: { display: true, text: 'False Positive Rate (FPR)', color: '#cbd5e1' },
+        ticks: { color: '#71717a', font: { family: 'JetBrains Mono', size: 10 } },
+        grid: { color: 'rgba(255, 255, 255, 0.06)' },
+        title: { display: true, text: 'False Positive Rate (FPR)', color: '#a1a1aa', font: { size: 11 } },
       },
       y: {
         min: 0,
         max: 1.02,
-        ticks: { color: '#94a3b8' },
-        grid: { color: 'rgba(148, 163, 184, 0.12)' },
-        title: { display: true, text: 'True Positive Rate (TPR)', color: '#cbd5e1' },
+        ticks: { color: '#71717a', font: { family: 'JetBrains Mono', size: 10 } },
+        grid: { color: 'rgba(255, 255, 255, 0.06)' },
+        title: { display: true, text: 'True Positive Rate (TPR)', color: '#a1a1aa', font: { size: 11 } },
       },
     },
     plugins: {
-      legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+      legend: { labels: { color: '#d4d4d8', font: { size: 11 }, usePointStyle: true } },
+      tooltip: {
+        backgroundColor: '#18181b',
+        borderColor: 'rgba(255,255,255,0.12)',
+        borderWidth: 1,
+      },
     },
   };
 
-  // 2. Threshold Sweep (TPR / FPR / FNR vs Threshold)
   const sweepData = {
     labels: rocPoints.map((p) => p.threshold.toFixed(2)),
     datasets: [
       {
-        label: 'TPR (Sensitivity)',
+        label: 'TPR',
         data: rocPoints.map((p) => p.tpr),
-        borderColor: '#22d3ee',
-        backgroundColor: 'rgba(34, 211, 238, 0.08)',
+        borderColor: '#34d399',
+        backgroundColor: 'rgba(16, 185, 129, 0.08)',
         borderWidth: 2,
         pointRadius: 0,
         fill: true,
-        tension: 0.25,
+        tension: 0.22,
       },
       {
         label: 'FPR',
@@ -142,7 +145,7 @@ export default function CalibrationStats() {
         borderColor: '#fb7185',
         borderWidth: 2,
         pointRadius: 0,
-        tension: 0.25,
+        tension: 0.22,
       },
       {
         label: 'FNR',
@@ -150,7 +153,7 @@ export default function CalibrationStats() {
         borderColor: '#fbbf24',
         borderWidth: 2,
         pointRadius: 0,
-        tension: 0.25,
+        tension: 0.22,
       },
     ],
   };
@@ -159,155 +162,143 @@ export default function CalibrationStats() {
     responsive: true,
     scales: {
       x: {
-        ticks: { color: '#94a3b8', maxTicksLimit: 11 },
-        grid: { color: 'rgba(148, 163, 184, 0.12)' },
-        title: { display: true, text: 'Decision Threshold', color: '#cbd5e1' },
+        ticks: { color: '#71717a', maxTicksLimit: 11, font: { family: 'JetBrains Mono', size: 10 } },
+        grid: { color: 'rgba(255, 255, 255, 0.06)' },
+        title: { display: true, text: 'Decision Threshold', color: '#a1a1aa', font: { size: 11 } },
       },
       y: {
         min: 0,
         max: 1.02,
-        ticks: { color: '#94a3b8' },
-        grid: { color: 'rgba(148, 163, 184, 0.12)' },
-        title: { display: true, text: 'Rate', color: '#cbd5e1' },
+        ticks: { color: '#71717a', font: { family: 'JetBrains Mono', size: 10 } },
+        grid: { color: 'rgba(255, 255, 255, 0.06)' },
+        title: { display: true, text: 'Rate', color: '#a1a1aa', font: { size: 11 } },
       },
     },
     plugins: {
-      legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+      legend: { labels: { color: '#d4d4d8', font: { size: 11 }, usePointStyle: true } },
+      tooltip: {
+        backgroundColor: '#18181b',
+        borderColor: 'rgba(255,255,255,0.12)',
+        borderWidth: 1,
+      },
     },
   };
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      <div className="glass-panel rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-slate-100 flex items-center space-x-3">
-            <Activity className="w-7 h-7 text-cyan-400" />
-            <span>
-              Empirical ROC <span className="gradient-text-cyan">Calibration</span>
-            </span>
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Inspect ROC curves, Youden&apos;s J optimal cutpoint, and dynamic triage thresholds (T-low &amp; T-high).
+      {/* Header */}
+      <div className="studio-card rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-400">
+            ● EMPIRICAL THRESHOLD CONTROL
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-100">
+            ROC Calibration
+          </h1>
+          <p className="text-sm text-zinc-400">
+            Evaluate false-positive / false-negative trade-offs and tune dual triage thresholds live.
           </p>
         </div>
 
         <button
           onClick={fetchMetrics}
-          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center space-x-2 self-start md:self-auto"
+          className="rounded-full border border-white/[0.12] bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-semibold text-zinc-200 inline-flex items-center space-x-1.5 self-start md:self-auto"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Metrics</span>
         </button>
       </div>
 
-      {/* Synthetic Fallback Warning Banner */}
+      {/* Synthetic Fallback Warning */}
       {metrics?.is_synthetic_fallback && (
-        <div className="p-4 rounded-2xl bg-amber-950/50 border border-amber-700/60 flex items-start space-x-3 text-xs text-amber-200">
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex items-start space-x-3 text-xs text-amber-200">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold">Synthetic Fallback Active</p>
             <p className="text-amber-200/80 mt-0.5">
-              No JPG/PNG files were found in <code>dataset/validation/real</code> or <code>fake</code>, so metrics below come from synthetic Beta(1.5, 6) / Beta(6, 1.5) score distributions (100 samples each).
+              No JPG/PNG files found in <code className="font-mono">dataset/validation/real</code> or{' '}
+              <code className="font-mono">fake</code>. Metrics below use synthetic Beta distributions (100/100).
             </p>
           </div>
         </div>
       )}
 
-      {/* Summary Metrics */}
+      {/* Highlighted KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="glass-card rounded-2xl p-4 border border-slate-800 glow-cyan">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+        <div className="studio-card rounded-2xl p-4 glow-violet">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-400">
             AUC-ROC
           </p>
-          <p className="text-2xl font-extrabold text-slate-100 tabular-nums mt-1.5">
+          <p className="font-mono text-2xl font-bold text-zinc-100 tabular-nums mt-1.5">
             {metrics ? metrics.auc_score.toFixed(4) : '—'}
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-            T-Low
+        <div className="studio-card rounded-2xl p-4 border-emerald-500/25">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">
+            T_low
           </p>
-          <p className="text-2xl font-extrabold text-emerald-300 tabular-nums mt-1.5">
+          <p className="font-mono text-2xl font-bold text-emerald-300 tabular-nums mt-1.5">
             {metrics ? metrics.t_low : '—'}
           </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            FPR: {metrics ? metrics.achieved_fpr_low : '—'}
+          <p className="font-mono text-[10px] text-zinc-500 mt-0.5 tabular-nums">
+            FPR {metrics ? metrics.achieved_fpr_low : '—'}
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
-            T-High
+        <div className="studio-card rounded-2xl p-4 border-rose-500/25">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-400">
+            T_high
           </p>
-          <p className="text-2xl font-extrabold text-rose-300 tabular-nums mt-1.5">
+          <p className="font-mono text-2xl font-bold text-rose-300 tabular-nums mt-1.5">
             {metrics ? metrics.t_high : '—'}
           </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            FNR: {metrics ? metrics.achieved_fnr_high : '—'}
+          <p className="font-mono text-[10px] text-zinc-500 mt-0.5 tabular-nums">
+            FNR {metrics ? metrics.achieved_fnr_high : '—'}
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+        <div className="studio-card rounded-2xl p-4">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-400">
             Band Width
           </p>
-          <p className="text-2xl font-extrabold text-amber-300 tabular-nums mt-1.5">
+          <p className="font-mono text-2xl font-bold text-amber-300 tabular-nums mt-1.5">
             {metrics?.triage_band_width ?? '—'}
           </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">T-high − T-low</p>
+          <p className="font-mono text-[10px] text-zinc-500 mt-0.5">T_high − T_low</p>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 flex items-center space-x-1">
+        <div className="studio-card rounded-2xl p-4">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-400 flex items-center space-x-1">
             <Target className="w-3 h-3" />
             <span>Youden&apos;s J</span>
           </p>
-          <p className="text-2xl font-extrabold text-indigo-300 tabular-nums mt-1.5">
+          <p className="font-mono text-2xl font-bold text-sky-300 tabular-nums mt-1.5">
             {metrics?.youden_j ?? '—'}
           </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            @ thr {metrics?.youden_optimal_threshold ?? '—'}
+          <p className="font-mono text-[10px] text-zinc-500 mt-0.5 tabular-nums">
+            @ {metrics?.youden_optimal_threshold ?? '—'}
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="studio-card rounded-2xl p-4">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             Samples
           </p>
-          <p className="text-xl font-extrabold text-slate-100 tabular-nums mt-1.5">
-            {metrics
-              ? `${metrics.total_real_samples}/${metrics.total_fake_samples}`
-              : '—'}
+          <p className="font-mono text-xl font-bold text-zinc-100 tabular-nums mt-2">
+            {metrics ? `${metrics.total_real_samples}/${metrics.total_fake_samples}` : '—'}
           </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">Real / Fake</p>
+          <p className="font-mono text-[10px] text-zinc-500 mt-0.5">Real / Fake</p>
         </div>
       </div>
 
-      {/* Dual Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="glass-panel rounded-2xl p-6">
-          <h3 className="text-sm font-bold text-slate-200 mb-4">
-            Receiver Operating Characteristic (TPR vs FPR)
-          </h3>
-          <Line data={rocCurveData} options={rocCurveOptions} />
-        </div>
-
-        <div className="glass-panel rounded-2xl p-6">
-          <h3 className="text-sm font-bold text-slate-200 mb-4">
-            Threshold Sweep (TPR / FPR / FNR)
-          </h3>
-          <Line data={sweepData} options={sweepOptions} />
-        </div>
-      </div>
-
-      {/* Controls */}
-      <div className="glass-panel rounded-2xl p-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 text-xs">
+      {/* Sleek Recalibration Toolbar */}
+      <div className="studio-card rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
-                Sample Limit (per class)
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400 mb-1.5">
+                sample_limit
               </label>
               <input
                 type="number"
@@ -315,13 +306,13 @@ export default function CalibrationStats() {
                 max="500"
                 value={sampleLimit}
                 onChange={(e) => setSampleLimit(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-slate-200 focus:outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-white/[0.1] bg-[#09090b] px-3.5 py-2 font-mono text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-violet-500/60"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
-                Target FPR
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400 mb-1.5">
+                target_fpr
               </label>
               <input
                 type="number"
@@ -330,13 +321,13 @@ export default function CalibrationStats() {
                 max="0.5"
                 value={targetFpr}
                 onChange={(e) => setTargetFpr(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-slate-200 focus:outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-white/[0.1] bg-[#09090b] px-3.5 py-2 font-mono text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-violet-500/60"
               />
             </div>
 
             <div>
-              <label className="block text-slate-400 font-semibold mb-1">
-                Target FNR
+              <label className="block font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400 mb-1.5">
+                target_fnr
               </label>
               <input
                 type="number"
@@ -345,7 +336,7 @@ export default function CalibrationStats() {
                 max="0.5"
                 value={targetFnr}
                 onChange={(e) => setTargetFnr(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-slate-200 focus:outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-white/[0.1] bg-[#09090b] px-3.5 py-2 font-mono text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-violet-500/60"
               />
             </div>
           </div>
@@ -353,11 +344,46 @@ export default function CalibrationStats() {
           <button
             onClick={handleRecalibrate}
             disabled={recalibrating}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500/25 to-indigo-500/25 hover:from-cyan-500/35 hover:to-indigo-500/35 border border-cyan-500/40 text-cyan-200 font-bold text-xs flex items-center justify-center space-x-2 disabled:opacity-50"
+            className="rounded-full bg-white px-6 py-2.5 text-sm font-bold text-zinc-950 hover:bg-zinc-200 transition-colors inline-flex items-center justify-center space-x-2 disabled:opacity-50 shrink-0"
           >
-            <Sliders className="w-4 h-4" />
-            <span>{recalibrating ? 'Recalibrating...' : 'Trigger Recalibration'}</span>
+            {recalibrating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Activity className="w-4 h-4" />
+            )}
+            <span>{recalibrating ? 'Recalibrating...' : 'Recalibrate Thresholds'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Dual Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="studio-card rounded-3xl p-6 space-y-4">
+          <div>
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-400">
+              RECEIVER OPERATING CHARACTERISTIC
+            </p>
+            <h2 className="text-base font-bold text-zinc-100 mt-0.5">
+              TPR vs. FPR Curve
+            </h2>
+          </div>
+          <div className="rounded-2xl border border-white/[0.06] bg-[#141419] p-4">
+            <Line data={rocCurveData} options={rocCurveOptions} />
+          </div>
+        </div>
+
+        <div className="studio-card rounded-3xl p-6 space-y-4">
+          <div>
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-400">
+              ERROR TRADE-OFF SWEEP
+            </p>
+            <h2 className="text-base font-bold text-zinc-100 mt-0.5">
+              TPR / FPR / FNR Across Thresholds
+            </h2>
+          </div>
+          <div className="rounded-2xl border border-white/[0.06] bg-[#141419] p-4">
+            <Line data={sweepData} options={sweepOptions} />
+          </div>
         </div>
       </div>
     </div>

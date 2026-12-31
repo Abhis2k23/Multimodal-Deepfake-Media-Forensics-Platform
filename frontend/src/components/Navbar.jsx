@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ShieldCheck,
+  LayoutGrid,
   Terminal,
   Eye,
   Scale,
@@ -16,6 +17,7 @@ export default function Navbar({
   triageStats,
 }) {
   const navItems = [
+    { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'console', label: 'Live Console', icon: Terminal },
     { id: 'explainability', label: 'Explainability', icon: Eye },
     {
@@ -28,26 +30,30 @@ export default function Navbar({
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070B12]/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#09090b]/80 backdrop-blur-xl">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        {/* Left Brand */}
         <button
-          onClick={() => setActiveTab('console')}
-          className="flex items-center space-x-3 text-left group"
+          onClick={() => setActiveTab('overview')}
+          className="flex items-center space-x-3 text-left shrink-0 group"
         >
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/25 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-950/50 group-hover:border-cyan-400 transition-colors">
-            <ShieldCheck className="w-5 h-5 text-cyan-300" />
+          <div className="p-[1px] rounded-xl bg-gradient-to-br from-violet-500 via-indigo-500 to-emerald-400 shadow-lg shadow-violet-950/40">
+            <div className="w-8 h-8 rounded-[11px] bg-[#0d0d12] flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4 text-zinc-100 group-hover:text-emerald-300 transition-colors" />
+            </div>
           </div>
-          <div className="hidden sm:block leading-tight">
-            <h1 className="text-sm font-extrabold tracking-wide text-slate-100">
-              MEDIA <span className="gradient-text-cyan">FORENSICS</span>
-            </h1>
-            <p className="text-[10px] text-slate-400 uppercase tracking-[0.18em]">
-              Deepfake Command Center
-            </p>
+          <div className="hidden sm:flex items-center space-x-2">
+            <span className="text-sm font-extrabold tracking-tight text-zinc-100">
+              MEDIA FORENSICS
+            </span>
+            <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full border border-violet-500/35 bg-violet-500/15 text-violet-300">
+              v1.0
+            </span>
           </div>
         </button>
 
-        <nav className="flex items-center bg-slate-900/70 border border-slate-800/90 rounded-2xl p-1 space-x-1 overflow-x-auto">
+        {/* Center Segmented Pill Nav */}
+        <nav className="flex items-center rounded-full border border-white/[0.08] bg-zinc-900/90 p-1 space-x-0.5 overflow-x-auto max-w-full">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -55,16 +61,22 @@ export default function Navbar({
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-2 transition-all whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-1.5 transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-gradient-to-r from-cyan-500/25 to-indigo-500/20 text-cyan-200 border border-cyan-500/40 shadow-sm shadow-cyan-900/40'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
+                    ? 'bg-white text-zinc-950 shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-cyan-300' : ''}`} />
+                <Icon className="w-3.5 h-3.5" />
                 <span>{item.label}</span>
                 {item.badge > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 tabular-nums">
+                  <span
+                    className={`font-mono px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                      active
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-rose-500/20 text-rose-300 border border-rose-500/35'
+                    }`}
+                  >
                     {item.badge}
                   </span>
                 )}
@@ -73,17 +85,18 @@ export default function Navbar({
           })}
         </nav>
 
-        <div className="flex items-center space-x-2">
-          <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-800 text-[10px] font-semibold text-slate-400">
-            <Cpu className={`w-3 h-3 ${gpuAvailable ? 'text-emerald-400' : 'text-slate-500'}`} />
-            <span>{gpuAvailable ? 'GPU CUDA' : 'CPU MODE'}</span>
+        {/* Right Status Pills */}
+        <div className="hidden md:flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full border border-white/[0.08] bg-zinc-900/80 font-mono text-[10px] font-medium text-zinc-400">
+            <Cpu className={`w-3 h-3 ${gpuAvailable ? 'text-violet-400' : 'text-zinc-500'}`} />
+            <span>{gpuAvailable ? 'GPU Ready' : 'CPU Mode'}</span>
           </div>
 
           <div
-            className={`px-3 py-1 rounded-full text-[11px] font-bold flex items-center space-x-2 border ${
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold flex items-center space-x-2 border ${
               apiOnline
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60'
-                : 'bg-rose-950/60 text-rose-300 border-rose-700/60'
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/40 bg-rose-500/12 text-rose-300'
             }`}
           >
             <span className="relative flex h-2 w-2">
@@ -92,11 +105,13 @@ export default function Navbar({
               )}
               <span
                 className={`relative inline-flex rounded-full h-2 w-2 ${
-                  apiOnline ? 'bg-emerald-400' : 'bg-rose-500'
+                  apiOnline ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-rose-500'
                 }`}
               />
             </span>
-            <span>{apiOnline ? 'ONLINE' : 'OFFLINE'}</span>
+            <span className="whitespace-nowrap">
+              {apiOnline ? 'Engine Online' : 'API Offline'}
+            </span>
           </div>
         </div>
       </div>

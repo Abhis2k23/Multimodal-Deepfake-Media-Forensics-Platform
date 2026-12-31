@@ -1,28 +1,58 @@
 import React, { useState } from 'react';
 import {
-  FileCheck2,
   ShieldAlert,
   ShieldCheck,
   AlertTriangle,
   Copy,
   Check,
+  CheckSquare,
   Info,
 } from 'lucide-react';
 
-const classifyLevel = (score) => {
-  if (score === null || score === undefined) return { label: 'N/A', tone: 'text-slate-400', desc: 'not available' };
-  if (score >= 0.7) return { label: 'HIGH', tone: 'text-rose-400', desc: 'strong manipulation signal' };
-  if (score >= 0.45) return { label: 'MODERATE', tone: 'text-amber-300', desc: 'noticeable/mixed signal' };
-  if (score >= 0.3) return { label: 'BORDERLINE', tone: 'text-amber-400', desc: 'slightly elevated / uncertain' };
-  return { label: 'LOW', tone: 'text-emerald-400', desc: 'consistent with authentic media' };
+const getStatus = (score, tLow = 0.3, tHigh = 0.7) => {
+  if (score === null || score === undefined) {
+    return {
+      label: 'Skipped',
+      pill: 'border-white/[0.1] bg-zinc-800/70 text-zinc-400',
+      flagged: false,
+      level: 'na',
+    };
+  }
+  if (score >= tHigh) {
+    return {
+      label: 'Warning Sign',
+      pill: 'badge-deepfake',
+      flagged: true,
+      level: 'high',
+    };
+  }
+  if (score >= tLow) {
+    return {
+      label: 'Worth Checking',
+      pill: 'badge-borderline',
+      flagged: true,
+      level: 'mid',
+    };
+  }
+  return {
+    label: 'Looks Normal',
+    pill: 'badge-authentic',
+    flagged: false,
+    level: 'low',
+  };
 };
 
-const classifyConflict = (k) => {
-  if (k === null || k === undefined) return 'no conflict measurement available';
-  if (k === 0) return 'single-modality input (no cross-engine conflict applies)';
-  if (k < 0.2) return 'strong agreement across active engines';
-  if (k < 0.4) return 'moderate tension between engines — weigh individual cues carefully';
-  return 'significant disagreement between engines — human verification strongly advised';
+const conflictSummary = (k) => {
+  if (k === null || k === undefined || k === 0) {
+    return 'Single modality analyzed — no cross-engine disagreement.';
+  }
+  if (k < 0.2) {
+    return 'Active engines largely agree with minimal conflict.';
+  }
+  if (k < 0.4) {
+    return 'Moderate tension between engines — review individual test cards below.';
+  }
+  return 'High disagreement between engines (elevated conflict K) — manual verification advised.';
 };
 
 export default function ForensicSummaryCard({ analysisData }) {
@@ -33,8 +63,6 @@ export default function ForensicSummaryCard({ analysisData }) {
   const {
     file_name,
     media_type,
-    file_size_kb,
-    processing_time_ms,
     image_analysis,
     video_analysis,
     audio_analysis,
@@ -44,384 +72,315 @@ export default function ForensicSummaryCard({ analysisData }) {
   } = analysisData;
 
   const riskScore = fusion_result.unified_risk_score ?? 0;
-  const riskPct = Number(fusion_result.risk_percentage ?? riskScore * 100).toFixed(2);
-  const authPct = (100 - Number(riskPct)).toFixed(2);
+  const riskPct = Number(fusion_result.risk_percentage ?? riskScore * 100).toFixed(1);
   const decision = fusion_result.triage_decision || 'HUMAN_TRIAGE';
   const tLow = fusion_result.thresholds?.t_low ?? 0.3;
   const tHigh = fusion_result.thresholds?.t_high ?? 0.7;
   const masses = fusion_result.dempster_shafer_masses || {};
   const belFake = fusion_result.belief_fake ?? masses.Fake ?? 0;
-  const belReal = masses.Real ?? 0;
   const omega = masses.Omega ?? 0;
   const plFake = fusion_result.plausibility_fake ?? belFake + omega;
   const conflictK = fusion_result.conflict_factor_k ?? 0;
-  const activeCount = fusion_result.active_modality_count ?? 1;
 
-  // Determine headline outcome & opinion
-  let headline = '';
-  let opinionText = '';
-  let nextAction = '';
-  let theme = {
-    border: 'border-amber-500/50 glow-amber',
-    badge: 'bg-amber-950/90 text-amber-300 border-amber-700',
-    icon: AlertTriangle,
+  // Build test-by-test cards
+  const tests = [];
+
+  if (image_analysis) {
+    const sp = getStatus(image_analysis.spatial_score, tLow, tHigh);
+    tests.push({
+      key: 'spatial',
+      name: 'Spatial ResNet-50',
+      score: image_analysis.spatial_score,
+      status: sp,
+      checked: 'Facial textures, edge seams, lighting consistency, and spatial artifacts at 224×224 resolution.',
+      indicates:
+        sp.level === 'high'
+          ? 'Strong spatial cues associated with synthetic editing or face manipulation.'
+          : sp.level === 'mid'
+          ? 'Mild spatial irregularities detected — confirm visually with the Grad-CAM overlay.'
+          : 'Spatial texture and structure appear consistent with authentic camera imagery.',
+    });
+
+    const fr = getStatus(image_analysis.frequency_score, tLow, tHigh);
+    tests.push({
+      key: 'fft',
+      name: '2D FFT Spectrum',
+      score: image_analysis.frequency_score,
+      status: fr,
+      checked: 'High-frequency radial energy ratio outside the central low-frequency disc.',
+      indicates:
+        fr.level === 'high'
+          ? 'Elevated high-frequency energy typical of GAN or diffusion up-sampling layers.'
+          : fr.level === 'mid'
+          ? 'Slightly elevated spectral energy — can stem from heavy compression, sharpening, or synthesis.'
+          : 'Frequency decay profile looks natural with no strong periodic grid anomaly.',
+    });
+  }
+
+  if (video_analysis) {
+    const vn = getStatus(video_analysis.neural_video_score, tLow, tHigh);
+    tests.push({
+      key: 'bilstm',
+      name: 'BiLSTM Temporal',
+      score: video_analysis.neural_video_score,
+      status: vn,
+      checked: `Frame-to-frame appearance and identity drift across ${video_analysis.total_frames_analyzed ?? 16} sampled frames using ResNet-18 + BiLSTM + Attention.`,
+      indicates:
+        vn.level === 'high'
+          ? 'Strong temporal inconsistency across frames consistent with manipulated video.'
+          : vn.level === 'mid'
+          ? 'Mixed temporal signals — inspect the frame anomaly timeline for localized spikes.'
+          : 'Frame sequence appears temporally coherent and consistent.',
+    });
+
+    const vf = getStatus(video_analysis.optical_flow_score, tLow, tHigh);
+    tests.push({
+      key: 'flow',
+      name: 'Optical-Flow Motion',
+      score: video_analysis.optical_flow_score,
+      status: vf,
+      checked: 'Dense Farnebäck motion magnitude smoothness between consecutive frame pairs.',
+      indicates:
+        vf.level === 'high'
+          ? 'Erratic frame-to-frame motion jitter typical of frame-wise synthesis.'
+          : vf.level === 'mid'
+          ? 'Moderate motion variability — may reflect rapid camera movement or subtle flicker.'
+          : 'Inter-frame motion flows smoothly with low jitter.',
+    });
+  }
+
+  if (audio_analysis) {
+    if (audio_analysis.rawnet_neural_score !== null && audio_analysis.rawnet_neural_score !== undefined) {
+      const an = getStatus(audio_analysis.rawnet_neural_score, tLow, tHigh);
+      tests.push({
+        key: 'rawnet',
+        name: 'RawNet2 Audio',
+        score: audio_analysis.rawnet_neural_score,
+        status: an,
+        checked: 'Dual-branch 1D raw waveform and 2D 128-bin mel-spectrogram analysis over a 4-second clip.',
+        indicates:
+          an.level === 'high'
+            ? 'Learned audio patterns strongly resemble synthetic or cloned speech.'
+            : an.level === 'mid'
+            ? 'Borderline voice-spoofing likelihood — listen closely and check the mel-spectrogram.'
+            : 'Audio waveform and spectral profile appear consistent with natural speech.',
+      });
+    }
+
+    if (audio_analysis.phase_vocoder_anomaly_score !== null && audio_analysis.phase_vocoder_anomaly_score !== undefined) {
+      const ap = getStatus(audio_analysis.phase_vocoder_anomaly_score, tLow, tHigh);
+      tests.push({
+        key: 'phase',
+        name: 'STFT Phase Check',
+        score: audio_analysis.phase_vocoder_anomaly_score,
+        status: ap,
+        checked: 'Inter-frame STFT phase-difference variance for neural vocoder discontinuities.',
+        indicates:
+          ap.level === 'high'
+            ? 'High phase irregularity typical of neural vocoder waveform reconstruction.'
+            : ap.level === 'mid'
+            ? 'Noticeable phase variance — could arise from noise, codecs, or synthetic speech.'
+            : 'Phase progression across adjacent frames falls in the expected natural range.',
+      });
+    }
+  }
+
+  if (cross_modal_syncnet) {
+    const sm = getStatus(cross_modal_syncnet.sync_mismatch_score, tLow, tHigh);
+    tests.push({
+      key: 'syncnet',
+      name: 'SyncNet Lip-Sync',
+      score: cross_modal_syncnet.sync_mismatch_score,
+      status: sm,
+      checked: 'Alignment between 5-frame lower-center lip movement and 24-MFCC speech embeddings.',
+      indicates:
+        sm.level === 'high'
+          ? 'Strong lip-audio mismatch suggesting dubbed, replaced, or re-voiced video.'
+          : sm.level === 'mid'
+          ? 'Mild audio-visual offset — verify the speaker face is centered and clearly visible.'
+          : 'Lip movements track closely with accompanying speech.',
+    });
+  }
+
+  const flaggedCount = tests.filter((t) => t.status.flagged).length;
+
+  // Overall takeaway callout
+  let takeaway = {
+    title: 'Uncertain — Human Review Advised',
+    text: `Fused risk (${riskPct}%) sits inside the triage band (${(tLow * 100).toFixed(0)}%–${(tHigh * 100).toFixed(0)}%). Evidence is inconclusive for an automatic verdict.`,
+    wrap: 'border-amber-500/35 bg-amber-500/10',
     accent: 'text-amber-300',
+    icon: AlertTriangle,
+    nextSteps: [
+      triage_queue_id
+        ? `Locate case ${triage_queue_id} in Triage Queue to record a final verdict.`
+        : 'Escalate this item to an analyst for secondary inspection.',
+      'Open Explainability Studio to compare visual heatmaps and frequency spectra.',
+      'Check if compression, cropping, or off-center faces may have elevated uncertain cues.',
+    ],
   };
 
   if (decision === 'FLAG') {
-    headline = `Likely Fake / Manipulated — ${riskPct}% manipulation possibility`;
-    opinionText = `Based on the combined forensic evidence across ${activeCount} active ${activeCount === 1 ? 'modality' : 'modalities'}, this ${media_type} exceeds the upper flag threshold (T-high = ${(tHigh * 100).toFixed(0)}%). The platform considers it likely manipulated (${riskPct}% estimated fake possibility vs ${authPct}% authentic), though an analyst should still inspect the visual artefacts before making a high-stakes decision.`;
-    nextAction = 'Flag for escalation and verify the highlighted anomalies (Grad-CAM, FFT spectrum, spectrogram, frame timeline, or lip-sync curve) in Explainability Studio.';
-    theme = {
-      border: 'border-rose-500/50 glow-rose',
-      badge: 'bg-rose-950/90 text-rose-300 border-rose-700',
+    takeaway = {
+      title: 'High Risk — Likely Manipulated',
+      text: `Fused risk (${riskPct}%) exceeds T-high (${(tHigh * 100).toFixed(0)}%). Multiple cues indicate possible synthetic generation or tampering.`,
+      wrap: 'border-rose-500/40 bg-rose-500/10',
+      accent: 'text-rose-300',
       icon: ShieldAlert,
-      accent: 'text-rose-400',
+      nextSteps: [
+        'Hold or flag the media before distribution or publication.',
+        'Inspect Explainability Studio to verify anomalies align with the face or audio.',
+        'Cross-check original source metadata and provenance if available.',
+      ],
     };
   } else if (decision === 'PASS') {
-    headline = `Likely Real / Authentic — ${authPct}% authenticity estimate (${riskPct}% fake possibility)`;
-    opinionText = `Based on the combined forensic evidence across ${activeCount} active ${activeCount === 1 ? 'modality' : 'modalities'}, this ${media_type} falls below the lower pass threshold (T-low = ${(tLow * 100).toFixed(0)}%). The detectors found relatively low signs of manipulation (${riskPct}% estimated fake possibility). Note that a PASS result lowers suspicion but cannot guarantee authenticity against unseen generators.`;
-    nextAction = 'No mandatory human escalation required. Retain the record or spot-check visual evidence if the file comes from an untrusted source.';
-    theme = {
-      border: 'border-emerald-500/50 glow-emerald',
-      badge: 'bg-emerald-950/90 text-emerald-300 border-emerald-700',
+    takeaway = {
+      title: 'Low Risk — Likely Authentic',
+      text: `Fused risk (${riskPct}%) falls below T-low (${(tLow * 100).toFixed(0)}%). Detectors found minimal signs of manipulation.`,
+      wrap: 'border-emerald-500/35 bg-emerald-500/10',
+      accent: 'text-emerald-300',
       icon: ShieldCheck,
-      accent: 'text-emerald-400',
+      nextSteps: [
+        'No mandatory triage escalation is required under current thresholds.',
+        'Spot-check Explainability Studio if the upload comes from an untrusted source.',
+        'Re-evaluate with calibrated checkpoints when available.',
+      ],
     };
-  } else {
-    headline = `Uncertain / Borderline — ${riskPct}% fake possibility (${authPct}% authentic estimate)`;
-    opinionText = `Based on the combined forensic evidence across ${activeCount} active ${activeCount === 1 ? 'modality' : 'modalities'}, this ${media_type} lands inside the human-triage band (${(tLow * 100).toFixed(0)}%–${(tHigh * 100).toFixed(0)}%). Neither authenticity nor manipulation is decisive enough for an automated verdict — ${classifyConflict(conflictK)}.`;
-    nextAction = triage_queue_id
-      ? `This case was automatically routed to the Human Triage Queue as ${triage_queue_id}. Inspect Explainability Studio, then submit an APPROVE or REJECT verdict with notes in Triage Queue.`
-      : 'Review the individual engine signals and visual evidence manually before issuing a final authentic or deepfake verdict.';
   }
 
-  const VerdictIcon = theme.icon;
-
-  // Build categorized bullet explanations for every metric present
-  const sections = [];
-
-  // 1. Fusion & Uncertainty Metrics
-  const fusionBullets = [
-    {
-      name: 'Unified Risk Score',
-      val: `${riskScore.toFixed(4)} (${riskPct}%)`,
-      tone: theme.accent,
-      text: `Fused probability-like manipulation score compared against T-low (${tLow.toFixed(2)}) and T-high (${tHigh.toFixed(2)}).`,
-    },
-    {
-      name: 'Bel(Fake) — Belief in Fake',
-      val: belFake.toFixed(4),
-      tone: 'text-rose-300',
-      text: `Direct Dempster-Shafer evidence mass explicitly supporting that the media is manipulated (${(belFake * 100).toFixed(1)}%).`,
-    },
-    {
-      name: 'Bel(Real) — Belief in Real',
-      val: belReal.toFixed(4),
-      tone: 'text-emerald-300',
-      text: `Direct evidence mass explicitly supporting that the media is authentic (${(belReal * 100).toFixed(1)}%).`,
-    },
-    {
-      name: 'Unknown (Ω) — Uncommitted Mass',
-      val: omega.toFixed(4),
-      tone: 'text-amber-300',
-      text: `Remaining uncertainty not committed to either Real or Fake (${(omega * 100).toFixed(1)}%); shrinks as multiple reliable engines agree.`,
-    },
-    {
-      name: 'Pl(Fake) — Plausibility of Fake',
-      val: plFake.toFixed(4),
-      tone: 'text-rose-200',
-      text: `Upper bound on manipulation belief (Bel(Fake) + Ω). Together they form the uncertainty interval [${belFake.toFixed(3)}, ${plFake.toFixed(3)}].`,
-    },
-    {
-      name: 'Conflict Factor (K)',
-      val: conflictK.toFixed(4),
-      tone: conflictK >= 0.4 ? 'text-rose-400' : conflictK >= 0.2 ? 'text-amber-300' : 'text-indigo-300',
-      text: `Measures disagreement between engines — ${classifyConflict(conflictK)}.`,
-    },
-    {
-      name: 'Confidence & Active Modalities',
-      val: `${fusion_result.confidence_level || '—'} • ${activeCount} ${activeCount === 1 ? 'modality' : 'modalities'}`,
-      tone: 'text-cyan-300',
-      text: `Decision confidence derived from the threshold zone and number of independent forensic sources fused.`,
-    },
-    {
-      name: 'Processing Latency & Size',
-      val: `${processing_time_ms ?? '—'} ms${file_size_kb ? ` • ${file_size_kb} KB` : ''}`,
-      tone: 'text-slate-200',
-      text: 'End-to-end inference and explainability chart rendering time for this uploaded file.',
-    },
-  ];
-  sections.push({ title: 'Dempster-Shafer Fusion & Decision Metrics', bullets: fusionBullets });
-
-  // 2. Image Engine
-  if (image_analysis) {
-    const sp = classifyLevel(image_analysis.spatial_score);
-    const fr = classifyLevel(image_analysis.frequency_score);
-    const ir = classifyLevel(image_analysis.image_risk_score);
-    const bullets = [
-      {
-        name: 'Image Risk Score',
-        val: `${image_analysis.image_risk_score} (${ir.label})`,
-        tone: ir.tone,
-        text: `Weighted combination (60% Spatial CNN + 40% 2-D FFT) — ${ir.desc}.`,
-      },
-      {
-        name: 'Spatial Score (ResNet-50)',
-        val: `${image_analysis.spatial_score} (${sp.label})`,
-        tone: sp.tone,
-        text: `Deep spatial feature check for blending seams, skin texture anomalies, or lighting inconsistencies — ${sp.desc}.`,
-      },
-      {
-        name: 'Frequency Score (2-D FFT)',
-        val: `${image_analysis.frequency_score} (${fr.label})`,
-        tone: fr.tone,
-        text: `Measures excess high-frequency spectral energy that GAN/diffusion up-sampling layers often leave behind — ${fr.desc}.`,
-      },
-    ];
-    if (image_analysis.high_freq_ratio !== null && image_analysis.high_freq_ratio !== undefined) {
-      bullets.push({
-        name: 'High-Frequency Energy Ratio',
-        val: `${image_analysis.high_freq_ratio}`,
-        tone: 'text-cyan-300',
-        text: 'Ratio of mean magnitude outside the central low-frequency disc (baseline rescaling maps 0.45 → 0.0 and 0.85 → 1.0).',
-      });
-    }
-    if (image_analysis.image_resolution) {
-      bullets.push({
-        name: 'Image Resolution',
-        val: `${image_analysis.image_resolution} px`,
-        tone: 'text-slate-200',
-        text: 'Original dimensions before resizing to 224×224 for ResNet-50 inference and Grad-CAM overlay.',
-      });
-    }
-    sections.push({ title: 'Image Forensics Engine (ResNet-50 + 2-D FFT)', bullets });
-  }
-
-  // 3. Video Engine
-  if (video_analysis) {
-    const vn = classifyLevel(video_analysis.neural_video_score);
-    const vf = classifyLevel(video_analysis.optical_flow_score);
-    const vr = classifyLevel(video_analysis.video_risk_score);
-    const bullets = [
-      {
-        name: 'Video Risk Score',
-        val: `${video_analysis.video_risk_score} (${vr.label})`,
-        tone: vr.tone,
-        text: `Weighted combination (70% BiLSTM-Attention + 30% Optical Flow) — ${vr.desc}.`,
-      },
-      {
-        name: 'Neural Video Score (ResNet-18 + BiLSTM)',
-        val: `${video_analysis.neural_video_score} (${vn.label})`,
-        tone: vn.tone,
-        text: `Evaluates frame appearance and temporal consistency across ${video_analysis.total_frames_analyzed ?? 16} sampled frames — ${vn.desc}.`,
-      },
-      {
-        name: 'Optical Flow Score',
-        val: `${video_analysis.optical_flow_score} (${vf.label})`,
-        tone: vf.tone,
-        text: `Classical Farnebäck motion-smoothness cue detecting erratic flicker or jitter — ${vf.desc}.`,
-      },
-    ];
-    if (video_analysis.optical_flow_jitter_std !== null && video_analysis.optical_flow_jitter_std !== undefined) {
-      bullets.push({
-        name: 'Flow Jitter Std Dev',
-        val: `${video_analysis.optical_flow_jitter_std}`,
-        tone: 'text-amber-300',
-        text: 'Variability of dense optical-flow magnitude across consecutive frame pairs (clipped at 2.5 to normalize into [0, 1]).',
-      });
-    }
-    if (video_analysis.peak_frame_score !== null && video_analysis.peak_frame_score !== undefined) {
-      bullets.push({
-        name: 'Peak / Mean / Std Frame Score',
-        val: `${video_analysis.peak_frame_score} / ${video_analysis.mean_frame_score} / ${video_analysis.frame_score_std}`,
-        tone: 'text-cyan-300',
-        text: 'A high peak relative to mean indicates brief localized manipulation spikes; a low std means consistent risk across the clip.',
-      });
-    }
-    sections.push({ title: 'Video Forensics Engine (ResNet-18 + BiLSTM + Flow)', bullets });
-  }
-
-  // 4. Audio Engine
-  if (audio_analysis) {
-    const ar = classifyLevel(audio_analysis.audio_risk_score);
-    const bullets = [
-      {
-        name: 'Audio Risk Score',
-        val: `${audio_analysis.audio_risk_score} (${ar.label})`,
-        tone: ar.tone,
-        text: `Weighted combination (60% RawNet2 neural + 40% STFT phase anomaly) — ${ar.desc}.`,
-      },
-    ];
-    if (audio_analysis.rawnet_neural_score !== null && audio_analysis.rawnet_neural_score !== undefined) {
-      const an = classifyLevel(audio_analysis.rawnet_neural_score);
-      bullets.push({
-        name: 'RawNet2 Dual-Branch Neural Score',
-        val: `${audio_analysis.rawnet_neural_score} (${an.label})`,
-        tone: an.tone,
-        text: `Combined 1-D raw-waveform and 2-D mel-spectrogram CNN score for voice-clone detection — ${an.desc}.`,
-      });
-    }
-    if (audio_analysis.phase_vocoder_anomaly_score !== null && audio_analysis.phase_vocoder_anomaly_score !== undefined) {
-      const ap = classifyLevel(audio_analysis.phase_vocoder_anomaly_score);
-      bullets.push({
-        name: 'Phase Vocoder Anomaly Score',
-        val: `${audio_analysis.phase_vocoder_anomaly_score} (${ap.label})`,
-        tone: ap.tone,
-        text: `Detects unnatural STFT inter-frame phase discontinuities typical of neural speech vocoders — ${ap.desc}.`,
-      });
-    }
-    if (audio_analysis.phase_variance !== null && audio_analysis.phase_variance !== undefined) {
-      bullets.push({
-        name: 'STFT Phase Variance',
-        val: `${audio_analysis.phase_variance}`,
-        tone: 'text-emerald-300',
-        text: 'Raw variance of adjacent-frame phase differences (rescaled from 1.2 → 0.0 up to 3.2 → 1.0).',
-      });
-    }
-    if (audio_analysis.spectral_rolloff_hz !== null && audio_analysis.spectral_rolloff_hz !== undefined) {
-      bullets.push({
-        name: 'Spectral Rolloff (85%)',
-        val: `${audio_analysis.spectral_rolloff_hz} Hz`,
-        tone: 'text-cyan-300',
-        text: 'Frequency below which 85% of spectral energy lies; unusually low values can indicate band-limiting or compression artefacts.',
-      });
-    }
-    sections.push({ title: 'Audio Spoofing Engine (RawNet2 + STFT Phase)', bullets });
-  }
-
-  // 5. SyncNet Engine
-  if (cross_modal_syncnet) {
-    const sm = classifyLevel(cross_modal_syncnet.sync_mismatch_score);
-    const bullets = [
-      {
-        name: 'Sync Mismatch Score',
-        val: `${cross_modal_syncnet.sync_mismatch_score} (${sm.label})`,
-        tone: sm.tone,
-        text: `Measures whether mouth movement and accompanying speech appear mismatched — ${sm.desc}.`,
-      },
-      {
-        name: 'Sync Confidence Score',
-        val: `${cross_modal_syncnet.confidence_score}`,
-        tone: 'text-indigo-300',
-        text: 'Complement of mismatch (1 − mismatch); higher means stronger lip-audio alignment.',
-      },
-      {
-        name: 'Estimated Sync Offset',
-        val: `${cross_modal_syncnet.sync_offset_frames} frames`,
-        tone: 'text-slate-200',
-        text: 'Approximate frame shift implied by the cross-modal embedding distance (0 means aligned).',
-      },
-    ];
-    if (cross_modal_syncnet.cosine_distance !== null && cross_modal_syncnet.cosine_distance !== undefined) {
-      bullets.push({
-        name: 'Cosine Similarity / Distance',
-        val: `${cross_modal_syncnet.cosine_similarity} / ${cross_modal_syncnet.cosine_distance}`,
-        tone: 'text-cyan-300',
-        text: 'Comparison between the 128-D L2-normalized lip-ROI and MFCC audio embeddings (distance 1 − cos mapped from 0.25–0.75 into [0, 1]).',
-      });
-    }
-    sections.push({ title: 'Cross-Modal SyncNet Engine (Lip-Audio Alignment)', bullets });
-  }
+  const TakeawayIcon = takeaway.icon;
 
   const handleCopy = async () => {
     const lines = [
-      `FORENSIC SUMMARY — ${file_name} (${media_type?.toUpperCase()})`,
-      `Outcome: ${headline}`,
-      `Opinion: ${opinionText}`,
+      `FINDINGS SUMMARY — ${file_name} (${media_type?.toUpperCase()})`,
+      `${takeaway.title} (${flaggedCount}/${tests.length} Flagged)`,
+      takeaway.text,
+      `Certainty: [Bel=${belFake.toFixed(3)}, Pl=${plFake.toFixed(3)}], Ω=${omega.toFixed(3)}, K=${conflictK.toFixed(3)} — ${conflictSummary(conflictK)}`,
       '',
-      ...sections.flatMap((s) => [
-        `${s.title}:`,
-        ...s.bullets.map((b) => `  • ${b.name}: ${b.val} — ${b.text}`),
-        '',
-      ]),
-      `Recommended Action: ${nextAction}`,
+      ...tests.map(
+        (t) => `• ${t.name} [${t.status.label} | ${Number(t.score).toFixed(3)}]: ${t.indicates}`
+      ),
+      '',
+      'Next Steps:',
+      ...takeaway.nextSteps.map((s) => `- ${s}`),
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Fallback ignored if clipboard is restricted
+      // Clipboard blocked
     }
   };
 
   return (
-    <div className={`glass-panel rounded-2xl p-6 border space-y-6 ${theme.border}`}>
-      {/* Header + Copy Button */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div className="flex items-start space-x-3">
-          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 shrink-0">
-            <VerdictIcon className={`w-6 h-6 ${theme.accent}`} />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center space-x-1">
-                <FileCheck2 className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Automated Forensic Summary &amp; Opinion</span>
-              </span>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badge}`}>
-                {decision}
+    <div className="studio-card rounded-3xl p-5 sm:p-6 space-y-5">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-400">
+            FINDINGS SUMMARY
+          </p>
+          <h3 className="text-lg font-bold text-zinc-100 mt-0.5">
+            What We Tested &amp; What It Means
+          </h3>
+        </div>
+        <div className="flex items-center space-x-2 shrink-0">
+          <span
+            className={`font-mono text-[10px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
+              flaggedCount > 0 ? 'badge-borderline' : 'badge-authentic'
+            }`}
+          >
+            {flaggedCount}/{tests.length} Flagged
+          </span>
+          <button
+            onClick={handleCopy}
+            title="Copy summary"
+            className="p-2 rounded-full border border-white/[0.08] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors"
+          >
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Overall Takeaway Callout */}
+      <div className={`rounded-2xl border p-4 space-y-2 ${takeaway.wrap}`}>
+        <div className="flex items-center space-x-2">
+          <TakeawayIcon className={`w-4 h-4 shrink-0 ${takeaway.accent}`} />
+          <span className={`text-sm font-bold ${takeaway.accent}`}>
+            {takeaway.title}
+          </span>
+        </div>
+        <p className="text-xs text-zinc-200 leading-relaxed">{takeaway.text}</p>
+        <div className="pt-2 border-t border-white/[0.08] flex items-start space-x-2 text-[11px] text-zinc-400">
+          <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+          <span className="leading-relaxed">
+            <strong className="text-zinc-200 font-mono">
+              Ω={omega.toFixed(3)} · K={conflictK.toFixed(3)}
+            </strong>{' '}
+            — {conflictSummary(conflictK)} Belief interval{' '}
+            <span className="font-mono text-zinc-200">
+              [{belFake.toFixed(3)}, {plFake.toFixed(3)}]
+            </span>
+            .
+          </span>
+        </div>
+      </div>
+
+      {/* Test-by-Test Cards */}
+      <div className="space-y-2.5">
+        {tests.map((t) => (
+          <div
+            key={t.key}
+            className="studio-card-soft rounded-2xl p-3.5 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <span className="text-xs font-bold text-zinc-100 truncate">
+                  {t.name}
+                </span>
+                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                  {Number(t.score).toFixed(3)}
+                </span>
+              </div>
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${t.status.pill}`}
+              >
+                {t.status.label}
               </span>
             </div>
-            <h3 className={`text-lg sm:text-xl font-extrabold mt-1 ${theme.accent}`}>
-              {headline}
-            </h3>
-          </div>
-        </div>
-
-        <button
-          onClick={handleCopy}
-          className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center space-x-1.5 self-start shrink-0 transition-colors"
-        >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          <span>{copied ? 'Copied!' : 'Copy Summary'}</span>
-        </button>
-      </div>
-
-      {/* Plain-English Forensic Opinion */}
-      <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-4 space-y-2">
-        <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-          Platform Opinion
-        </p>
-        <p className="text-sm text-slate-200 leading-relaxed">{opinionText}</p>
-        <p className="text-xs text-slate-400 pt-1">
-          <strong className="text-slate-200">Recommended Next Action:</strong> {nextAction}
-        </p>
-      </div>
-
-      {/* Bullet-Point Metric Explanations */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {sections.map((section) => (
-          <div
-            key={section.title}
-            className="bg-slate-950/55 border border-slate-800/90 rounded-xl p-4 space-y-3"
-          >
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200 pb-2 border-b border-slate-800">
-              {section.title}
-            </h4>
-            <ul className="space-y-2.5 text-xs">
-              {section.bullets.map((b) => (
-                <li key={b.name} className="flex items-start space-x-2">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
-                  <div className="leading-relaxed">
-                    <span className="font-semibold text-slate-100">{b.name}:</span>{' '}
-                    <span className={`font-mono font-bold tabular-nums ${b.tone}`}>{b.val}</span>
-                    <span className="text-slate-400"> — {b.text}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-1 text-[11px] leading-relaxed">
+              <p className="text-zinc-400">
+                <span className="font-semibold text-zinc-300">What we checked:</span>{' '}
+                {t.checked}
+              </p>
+              <p className="text-zinc-300">
+                <span className="font-semibold text-zinc-100">What it indicates:</span>{' '}
+                {t.indicates}
+              </p>
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Responsible-use note */}
-      <div className="flex items-start space-x-2 text-[11px] text-slate-500 pt-2 border-t border-slate-800/70">
-        <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-        <span>
-          Decision-support notice: these percentages are calibrated risk estimates, not legal proof. Trained model checkpoints inside <code>checkpoints/</code> are required for production-grade accuracy; without them, baseline pretrained/initialized weights are used.
-        </span>
+      {/* Actionable Next Steps */}
+      <div className="pt-3 border-t border-white/[0.07] space-y-2">
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400 flex items-center space-x-1.5">
+          <CheckSquare className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Recommended Next Steps</span>
+        </p>
+        <ul className="space-y-1.5">
+          {takeaway.nextSteps.map((step, i) => (
+            <li key={i} className="flex items-start space-x-2 text-xs text-zinc-300">
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
+              <span className="leading-relaxed">{step}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );
